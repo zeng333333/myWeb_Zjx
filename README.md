@@ -1,14 +1,17 @@
 # Hub - 多功能 Web 平台
 
-基于 Django + Vue 3 的前后端分离 Web 平台，集成首页入口、应用仓库等功能模块。
+纯后端 API 服务（Django + DRF），为微信小程序和 GitHub Pages 前端提供接口。
+
+> 网页前端已迁出本仓库，独立托管在 GitHub Pages（`https://zeng333333.github.io/`）。
+> 本仓库不再包含任何页面模板与静态前端，只保留 API、管理后台和上传文件服务。
 
 ## 快速开始
 
 ```bash
-git clone https://github.com/cn33331/myWeb_Zjx.git web
+git clone https://github.com/cn333333/myWeb_Zjx.git web
 cd web
 
-# macOS 一键启动前后端开发服务
+# macOS 一键启动后端开发服务
 chmod +x 启动服务.command
 ./启动服务.command
 ```
@@ -17,45 +20,42 @@ chmod +x 启动服务.command
 
 | 服务 | 地址 |
 | --- | --- |
-| 前端开发服务器 | http://localhost:5173/ |
 | Django 后端 | http://localhost:8000/ |
+| API 接口 | http://localhost:8000/api/ |
 | Django 管理后台 | http://localhost:8000/admin |
 
-## 平台模块
+## 服务模块
 
 | 模块 | 路径前缀 | 应用 | 说明 |
 | --- | --- | --- | --- |
-| 首页入口 | `/` | `home` | 展示平台各功能模块入口卡片 |
-| 应用仓库 | `/store/` | `store` | 工具的上传、下载与详情查看 |
-| 趣味 | `/fun/` | —（纯前端） | 存放有趣的静态页面，如祝福飘落动画 |
-| 管理后台 | `/admin/` | Django Admin | 站点管理 |
-| API 接口 | `/api/` | DRF | RESTful API 服务 |
+| API 接口 | `/api/` | DRF | RESTful API（认证 / 仓库 / 打卡同步） |
+| 管理后台 | `/admin/` | Django Admin | 数据管理（建议配 IP 白名单） |
+| 上传文件 | `/media/` | Django MEDIA_ROOT | 工具文件下载 |
+| 根路径 | `/` | Nginx | 返回一行纯文本 `API Service` |
 
 ## 架构总览
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│  前端层 — Vue 3 + Vite + Pinia + Axios                  │
-│  /vue-frontend/                                         │
-│  ├── src/pages/        页面组件（Home/Store/Auth）       │
-│  ├── src/components/   通用组件（ToolCard/Header）       │
-│  ├── src/api/          API 请求封装                      │
-│  └── src/stores/       Pinia 状态管理                    │
-└──────────────────────────┬──────────────────────────────┘
-                           │ HTTP (Axios + JWT)
-                           ▼
+┌──────────────────────────┐   ┌──────────────────────────┐
+│  微信小程序（打卡助手）   │   │  GitHub Pages 前端        │
+│  不涉及 CORS             │   │  zeng333333.github.io     │
+└────────────┬─────────────┘   └────────────┬─────────────┘
+             │                              │ 跨域需 CORS
+             └──────────────┬───────────────┘
+                            ▼
 ┌─────────────────────────────────────────────────────────┐
 │  后端层 — Django + DRF + SimpleJWT                      │
 │  /hub/                                                  │
 │  ├── hub/settings.py    CORS / DRF / JWT 配置            │
 │  ├── hub/auth_*.py      认证模块（登录/注册/Token刷新）  │
-│  └── store/api/         仓库模块 API                     │
+│  ├── store/api/         仓库模块 API                     │
+│  └── checkin/           打卡云同步 API（含数据空间）     │
 └──────────────────────────┬──────────────────────────────┘
                            │ Gunicorn / runserver
                            ▼
 ┌─────────────────────────────────────────────────────────┐
 │  部署层 — Nginx 反向代理                                │
-│  静态资源  /        → Vue dist                          │
+│  根路径    /        → 纯文本 "API Service"              │
 │  API 转发  /api/    → Django (127.0.0.1:8000)           │
 │  媒体文件  /media/  → Django MEDIA_ROOT                 │
 │  管理后台  /admin/  → Django Admin（可配 IP 白名单）     │
@@ -76,26 +76,12 @@ web/
 │   │   ├── auth_views.py        # 登录/注册视图
 │   │   ├── auth_serializers.py
 │   │   └── auth_urls.py
-│   ├── home/                    # 首页入口应用
-│   ├── store/                   # 应用仓库模块
+│   ├── store/                   # 应用仓库模块（仅保留 API）
 │   │   ├── models.py
-│   │   ├── api/                 # REST API（serializers/views/urls）
-│   │   └── templates/store/
-│   ├── static/                  # 收集的静态文件
+│   │   └── api/                 # REST API（serializers/views/urls）
+│   ├── checkin/                 # 打卡云同步模块（快照 / 数据空间）
+│   ├── static/                  # 收集的静态文件（仅 Admin 使用）
 │   └── media/                   # 用户上传文件
-├── vue-frontend/                # Vue 3 前端项目
-│   ├── src/
-│   │   ├── api/                 # axios 封装（index/store/auth）
-│   │   ├── components/          # 通用组件（Header/ToolCard/Loading）
-│   │   ├── pages/               # 页面组件
-│   │   ├── stores/              # Pinia 状态管理（auth/store）
-│   │   ├── router/              # 路由配置与导航守卫
-│   │   ├── App.vue
-│   │   └── main.js
-│   ├── public/fun-pages/        # 趣味静态页面（html + manifest.json）
-│   ├── .env.development         # 开发环境 API 地址
-│   ├── .env.production          # 生产环境 API 地址
-│   └── vite.config.js           # Vite 配置（代理、别名）
 ├── nginx/                       # Nginx 配置
 │   └── conf/nginx.conf          # 本地开发用 Nginx 配置（端口 8080）
 ├── requirements.txt             # Python 依赖
@@ -106,23 +92,13 @@ web/
 
 ## 功能说明
 
-### 首页（home）
+本仓库只提供接口，不再包含任何页面：
 
-- 根路径 `/` 展示平台各功能模块入口卡片
+- **应用仓库 API**：工具列表 / 详情 / 上传 / 下载（含下载次数统计）
+- **打卡云同步 API**：快照存取、版本冲突检测、数据空间（多微信号共用）
+- **管理后台**：Django Admin 查看与维护上述数据
 
-### 应用仓库（store）
-
-- 工具列表展示与搜索
-- 工具上传管理（管理员）
-- 工具下载（带下载次数统计）
-- 工具详情查看
-
-### 趣味（fun）
-
-- 汇总展示 `public/fun-pages/` 下的趣味静态页面
-- 页面以独立 HTML 存放，`manifest.json` 登记；新增页面只需放入文件并加一条记录
-- 点击卡片在新标签页打开（如「天天开心」祝福飘落动画）
-- 纯前端实现，不依赖后端应用（静态目录名避开路由 `/fun`，防止 nginx 目录优先导致 301/403）
+页面渲染全部由外部前端负责：微信小程序 + GitHub Pages。
 
 ## API 接口总览
 
@@ -160,16 +136,22 @@ web/
 > V2 起数据归属从 openid 提升为 space_id：两个微信号加入同一空间即共用一份快照；V1 客户端不受影响。
 > 需在运行环境配置 `WX_APPID` / `WX_SECRET` 环境变量；小程序 request 域名上线前需 HTTPS + 已备案域名。
 
-## 前端路由
+## 跨域（CORS）
 
-| 路径 | 组件 | 说明 | 权限 |
-| --- | --- | --- | --- |
-| `/` | HomePage | 首页入口 | 公开 |
-| `/store` | StorePage | 仓库列表 | 公开 |
-| `/fun` | FunPage | 趣味页面 | 公开 |
-| `/store/:id` | ToolDetailPage | 工具详情 | 公开 |
-| `/store/upload` | ToolUploadPage | 工具上传 | 管理员 |
-| `/login` | LoginPage | 登录 | 未登录 |
+前端在 GitHub Pages，与 API 域名不同源，因此需要白名单：
+
+```python
+CORS_ALLOWED_ORIGINS = [
+    'https://zeng333333.github.io',
+    'http://localhost:5173',
+]
+CORS_ALLOW_CREDENTIALS = True
+CORS_EXPOSE_HEADERS = ['Content-Disposition']   # 下载文件名跨域可见
+```
+
+- 微信小程序不走浏览器同源策略，**不受 CORS 影响**
+- 新增前端域名（如自定义域名）时必须加到 `CORS_ALLOWED_ORIGINS`，**不能写 `*`**
+- 前端请求需带 `Authorization: Bearer <token>`，预检 OPTIONS 由 `corsheaders` 自动处理
 
 ## 技术栈
 
@@ -185,15 +167,12 @@ web/
 | Gunicorn | - | 生产 WSGI 服务器 |
 | SQLite | - | 默认数据库 |
 
-### 前端
+### 前端（不在本仓库）
 
-| 技术 | 版本 | 用途 |
+| 端 | 位置 | 说明 |
 | --- | --- | --- |
-| Vue | 3.5 | 前端框架 |
-| Vite | 6.3 | 构建工具 |
-| Pinia | 4.0 | 状态管理 |
-| Vue Router | 4.6 | 路由管理 |
-| Axios | 1.18 | HTTP 请求 |
+| 微信小程序 | 独立小程序项目 | 通过 `/api/checkin/` 云同步 |
+| 网页 | `https://zeng333333.github.io/` | 通过 `/api/` 访问，需 CORS |
 
 ### 部署
 
@@ -209,18 +188,12 @@ web/
 git clone https://github.com/cn33331/myWeb_Zjx.git web
 cd web
 
-# 一键启动前后端开发服务
+# 一键启动后端开发服务
 chmod +x 启动服务.command
 ./启动服务.command
 ```
 
-也可使用本地 Nginx 配置统一入口（监听 8080 端口）：
-
-```bash
-nginx -c /path/to/web/nginx/conf/nginx.conf
-```
-
-访问 http://localhost:8080/ 即可通过 Nginx 统一访问前后端。
+> 本仓库不含前端，本地只起 Django（8000 端口）。调试网页前端时，在 GitHub Pages 项目里把 `BASE_URL` 指向 `http://localhost:8000`，并把该来源加入 `CORS_ALLOWED_ORIGINS`。
 
 ### Linux 生产环境（宝塔面板）
 
@@ -229,21 +202,20 @@ cd /www/wwwroot
 git clone https://github.com/cn33331/myWeb_Zjx.git zjx
 cd zjx
 
-# 交互式部署（自动创建虚拟环境、安装依赖、构建前端、迁移数据库、生成 Nginx 配置）
+# 交互式部署（自动创建虚拟环境、安装依赖、迁移数据库、生成 Nginx 配置）
 chmod +x deploy_bt.sh
 ./deploy_bt.sh
 ```
 
-> **项目目录不要放在 `/root` 下**。Nginx 以 `www` 用户运行，读不到 `/root` 内的静态文件，会导致前端页面返回 500（`rewrite or internal redirection cycle`）。推荐放在 `/www/wwwroot/`。
+> 项目建议放在 `/www/wwwroot/`。虽然现在不再提供静态页面，但 Admin 的静态资源仍由 Nginx 以 `www` 用户读取，放在 `/root` 下会遇到权限问题。
 
 `deploy_bt.sh` 会交互式引导完成以下步骤：
 
-1. 检测 Python / Node.js 环境
+1. 检测 Python 环境
 2. 创建虚拟环境并安装 Python 依赖 + Gunicorn
-3. 安装前端依赖并构建
-4. 执行数据库迁移与静态文件收集
-5. 检查/创建管理员账号
-6. 生成 Nginx 配置（含 Admin IP 白名单设置，检测到证书时自动启用 443）
+3. 执行数据库迁移与静态文件收集
+4. 检查/创建管理员账号
+5. 生成 Nginx 配置（含 Admin IP 白名单设置，检测到证书时自动启用 443）
 
 部署完成后，按脚本提示配置 Gunicorn 守护进程：
 
@@ -285,12 +257,12 @@ systemctl enable hub
 ```bash
 cd /www/wwwroot/zjx
 
-# 一键更新（拉取代码、检查依赖、迁移数据库、构建前端、重启服务）
+# 一键更新（拉取代码、检查依赖、迁移数据库、重启服务）
 chmod +x update.sh
 ./update.sh
 ```
 
-`update.sh` 只负责**代码层面**的更新：拉代码 → 装依赖 → 迁移 → 收集静态文件 → 构建前端 → 重启 `hub` 服务。
+`update.sh` 只负责**代码层面**的更新：拉代码 → 装依赖 → 迁移 → 收集静态文件 → 重启 `hub` 服务。前端在 GitHub Pages，更新前端只需推它自己的仓库。
 
 它**不会重建 Nginx 配置**。以下情况需要额外执行一次 `--nginx-only`：
 
@@ -304,7 +276,7 @@ cd /www/wwwroot/zjx
 ./deploy_bt.sh --nginx-only
 ```
 
-该模式会跳过依赖安装、前端构建和数据库迁移，只重建 Nginx 配置并重载，几秒完成。
+该模式会跳过依赖安装和数据库迁移，只重建 Nginx 配置并重载，几秒完成。
 
 | 脚本 | 用途 | 模式 |
 | --- | --- | --- |
@@ -318,7 +290,7 @@ cd /www/wwwroot/zjx
 # 服务状态
 systemctl status hub --no-pager | head -10
 
-# 前端
+# 根路径（期望 200，正文为 API Service）
 curl -I 'https://你的域名/'
 
 # 后端链路（期望 401，不是 502/404/500）
@@ -425,7 +397,8 @@ curl -I https://www.example.com/api/checkin/sync/pull/
 | `DATA_UPLOAD_MAX_MEMORY_SIZE` | 500 MB | 请求数据上传上限 |
 | `FILE_UPLOAD_MAX_MEMORY_SIZE` | 25 MB | 文件上传内存阈值 |
 | `Nginx client_max_body_size` | 500 MB | Nginx 请求体大小限制 |
-| `CORS_ALLOWED_ORIGINS` | localhost:5173, localhost:80 | 允许的前端来源 |
+| `CORS_ALLOWED_ORIGINS` | zeng333333.github.io, localhost:5173 | 允许的跨域前端来源 |
+| `CORS_EXPOSE_HEADERS` | Content-Disposition | 跨域下载时暴露文件名 |
 | `PAGE_SIZE` | 10 | DRF 分页大小 |
 
 ## 安全注意事项

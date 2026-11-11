@@ -41,11 +41,6 @@ check_env() {
     
     detect_python
     
-    if ! command -v npm &> /dev/null; then
-        log_error "未找到 npm，请先安装 Node.js"
-        exit 1
-    fi
-    
     log_info "服务器环境检查通过"
 }
 
@@ -80,22 +75,6 @@ install_gunicorn() {
     log_info "安装 Gunicorn..."
     "$VENV_DIR/bin/pip" install -i "$PIP_INDEX_URL" gunicorn
     log_info "Gunicorn 安装完成"
-}
-
-setup_frontend() {
-    log_info "配置前端环境..."
-    
-    cd "$SCRIPT_DIR/vue-frontend"
-    
-    log_info "安装 Node.js 依赖..."
-    npm install --registry=https://registry.npmmirror.com
-    log_info "Node.js 依赖安装完成"
-
-    log_info "构建前端..."
-    npm run build
-    log_info "前端构建完成"
-    
-    cd "$SCRIPT_DIR"
 }
 
 run_migrations() {
@@ -269,9 +248,15 @@ $ADMIN_ACCESS_RULES
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
 
+    # 前端已迁至 GitHub Pages，本域名只提供 API 与管理后台
+    location = / {
+        default_type text/plain;
+        return 200 "API Service";
+    }
+
     location / {
-        root $SCRIPT_DIR/vue-frontend/dist;
-        try_files \$uri \$uri/ /index.html;
+        default_type text/plain;
+        return 404 "Not Found";
     }
 
     access_log /www/wwwlogs/${PROJECT_NAME}_access.log;
@@ -344,7 +329,7 @@ main() {
     echo
 
     if [ "$1" = "--nginx-only" ]; then
-        log_info "仅重建 Nginx 配置（跳过依赖安装、前端构建、数据库迁移）"
+        log_info "仅重建 Nginx 配置（跳过依赖安装、数据库迁移）"
         generate_nginx_config
         if [ -n "$NGINX_BIN" ]; then
             $NGINX_BIN -s reload
@@ -357,7 +342,6 @@ main() {
     check_venv
     install_dependencies
     install_gunicorn
-    setup_frontend
     run_migrations
     collect_static
     check_admin_user

@@ -70,7 +70,6 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework.authtoken',
     'corsheaders',
-    'home',
     'store',
     'checkin',
 ]
@@ -166,11 +165,16 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 26214400
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# 前端托管在 GitHub Pages，与 API 域名跨域，必须显式列出（不允许用 *）
 CORS_ALLOWED_ORIGINS = [
+    'https://zeng333333.github.io',
     'http://localhost:5173',
-    'http://localhost:80',
 ]
 CORS_ALLOW_CREDENTIALS = True
+
+# 工具下载返回 FileResponse，文件名在 Content-Disposition 中，
+# 跨域时浏览器默认不暴露给 JS，需显式声明
+CORS_EXPOSE_HEADERS = ['Content-Disposition']
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [

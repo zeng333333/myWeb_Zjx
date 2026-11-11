@@ -13,11 +13,9 @@ echo
 PYTHON_BIN=""
 VENV_DIR="$SCRIPT_DIR/venv"
 PROJECT_DIR="$SCRIPT_DIR/hub"
-FRONTEND_DIR="$SCRIPT_DIR/vue-frontend"
 PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}"
 HOST="${HOST:-0.0.0.0}"
 BACKEND_PORT="${BACKEND_PORT:-8000}"
-FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 
 log_info() {
     echo -e "\033[32m[INFO]\033[0m $1"
@@ -35,10 +33,6 @@ log_backend() {
     echo -e "\033[34m[BACKEND]\033[0m $1"
 }
 
-log_frontend() {
-    echo -e "\033[35m[FRONTEND]\033[0m $1"
-}
-
 detect_python() {
     log_info "检测 Python 环境..."
     if command -v python3 &> /dev/null; then
@@ -52,26 +46,6 @@ detect_python() {
         exit 1
     fi
     log_info "使用 Python: $($PYTHON_BIN --version)"
-}
-
-detect_node() {
-    log_info "检测 Node.js 环境..."
-    if command -v node &> /dev/null; then
-        log_info "使用 Node.js: $(node --version)"
-        if command -v npm &> /dev/null; then
-            log_info "使用 npm: $(npm --version)"
-        else
-            log_error "未找到 npm，请先安装完整的 Node.js"
-            echo "按回车键退出..."
-            read
-            exit 1
-        fi
-    else
-        log_error "未找到 Node.js，请先安装 Node.js"
-        echo "按回车键退出..."
-        read
-        exit 1
-    fi
 }
 
 check_venv() {
@@ -108,18 +82,6 @@ install_backend_dependencies() {
         log_info "REST Framework 依赖安装完成"
     else
         log_info "REST Framework 已安装"
-    fi
-}
-
-install_frontend_dependencies() {
-    if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
-        log_info "安装前端依赖..."
-        cd "$FRONTEND_DIR"
-        npm install
-        log_info "前端依赖安装完成"
-        cd "$SCRIPT_DIR"
-    else
-        log_info "前端依赖已安装"
     fi
 }
 
@@ -217,15 +179,6 @@ start_backend() {
     log_backend "API 地址: http://localhost:$BACKEND_PORT/api/"
 }
 
-start_frontend() {
-    log_info "启动 Vue 前端服务..."
-    cd "$FRONTEND_DIR"
-    npm run dev -- --host 0.0.0.0 --port $FRONTEND_PORT > "$SCRIPT_DIR/frontend.log" 2>&1 &
-    FRONTEND_PID=$!
-    log_info "前端服务已启动 (PID: $FRONTEND_PID)"
-    log_frontend "地址: http://localhost:$FRONTEND_PORT/"
-}
-
 stop_services() {
     echo
     log_info "正在停止服务..."
@@ -233,37 +186,29 @@ stop_services() {
         kill $BACKEND_PID 2>/dev/null || true
         log_info "后端服务已停止"
     fi
-    if [ -n "$FRONTEND_PID" ]; then
-        kill $FRONTEND_PID 2>/dev/null || true
-        log_info "前端服务已停止"
-    fi
-    rm -f "$SCRIPT_DIR/backend.log" "$SCRIPT_DIR/frontend.log"
+    rm -f "$SCRIPT_DIR/backend.log"
 }
 
 show_logs() {
     echo
     log_info "实时日志输出（按 Ctrl+C 停止）..."
     echo "=========================================="
-    tail -f "$SCRIPT_DIR/backend.log" "$SCRIPT_DIR/frontend.log" 2>/dev/null &
+    tail -f "$SCRIPT_DIR/backend.log" 2>/dev/null &
     TAIL_PID=$!
     wait $TAIL_PID
 }
 
 main() {
     detect_python
-    detect_node
     check_venv
     install_backend_dependencies
-    install_frontend_dependencies
     run_migrations
     check_admin_user
     check_port $BACKEND_PORT "后端"
-    check_port $FRONTEND_PORT "前端"
 
     trap stop_services EXIT INT TERM
 
     start_backend
-    start_frontend
 
     sleep 3
 
@@ -272,7 +217,6 @@ main() {
     echo "  Hub 平台启动完成！"
     echo "=========================================="
     echo
-    log_frontend "前端页面: http://localhost:$FRONTEND_PORT/"
     log_backend "后端管理: http://localhost:$BACKEND_PORT/admin"
     log_backend "API 接口: http://localhost:$BACKEND_PORT/api/"
     echo

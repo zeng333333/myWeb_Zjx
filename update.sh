@@ -58,25 +58,7 @@ main() {
     "$PYTHON_BIN" manage.py collectstatic --noinput
     log_info "静态文件收集完成"
 
-    # 6. 构建前端（如果前端有更新）
-    if [ -d "$SCRIPT_DIR/vue-frontend" ]; then
-        log_info "检查前端依赖..."
-        cd "$SCRIPT_DIR/vue-frontend"
-        
-        if [ ! -d "node_modules" ]; then
-            log_warn "前端依赖未安装，正在安装..."
-            npm install --registry=https://registry.npmmirror.com
-        fi
-        
-        log_info "构建前端..."
-        npm run build
-        log_info "前端构建完成"
-        cd "$SCRIPT_DIR"
-    else
-        log_warn "vue-frontend 目录不存在，跳过前端构建"
-    fi
-
-    # 7. 检查打卡同步密钥
+    # 6. 检查打卡同步密钥
     ENV_FILE="$PROJECT_DIR/.env"
     if [ -f "$ENV_FILE" ]; then
         log_info "检测到打卡同步密钥文件: $ENV_FILE"
@@ -85,7 +67,7 @@ main() {
         log_warn "该文件含密钥、不入库，请在服务器执行 deploy_bt.sh 生成"
     fi
 
-    # 8. 重启服务
+    # 7. 重启服务
     log_info "重启 Gunicorn 服务..."
     systemctl restart hub
     log_info "Gunicorn 服务已重启"
@@ -95,7 +77,8 @@ main() {
     echo -e "\033[32m  更新完成！\033[0m"
     echo "=========================================="
     echo
-    echo "请访问: http://服务器IP/"
+    echo "前端页面: https://zeng333333.github.io/"
+    echo "API 根路径: http://服务器IP/"
     echo
 }
 
