@@ -251,12 +251,12 @@ $ADMIN_ACCESS_RULES
     # 前端已迁至 GitHub Pages，本域名只提供 API 与管理后台
     location = / {
         default_type text/plain;
-        return 200 "API Service";
+        return 200 'API Service';
     }
 
     location / {
         default_type text/plain;
-        return 404 "Not Found";
+        return 404;
     }
 
     access_log /www/wwwlogs/${PROJECT_NAME}_access.log;
