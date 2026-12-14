@@ -170,12 +170,20 @@ EOF
 
 detect_nginx() {
     NGINX_BIN=""
-    if command -v nginx &> /dev/null; then
-        NGINX_BIN="nginx"
-    elif [ -f "/www/server/nginx/sbin/nginx" ]; then
+    NGINX_VHOST_DIR=""
+    NGINX_LISTEN_SUFFIX=""
+    # 宝塔安装的 Nginx：配置目录在面板 vhost 下，且需要 default_server 覆盖面板默认站
+    if [ -f "/www/server/nginx/sbin/nginx" ]; then
         NGINX_BIN="/www/server/nginx/sbin/nginx"
+        NGINX_VHOST_DIR="/www/server/panel/vhost/nginx"
+        NGINX_LISTEN_SUFFIX=" default_server"
+    elif command -v nginx &> /dev/null; then
+        # 系统包安装的 Nginx：配置目录在 /etc/nginx/conf.d
+        NGINX_BIN="$(command -v nginx)"
+        NGINX_VHOST_DIR="/etc/nginx/conf.d"
     else
         log_warn "未找到 nginx 可执行文件，请确认 Nginx 已安装"
+        NGINX_VHOST_DIR="/etc/nginx/conf.d"
     fi
 }
 
@@ -210,7 +218,7 @@ generate_nginx_config() {
     if [ -f "$SSL_CERT" ] && [ -f "$SSL_KEY" ]; then
         log_info "检测到 SSL 证书，将同时启用 443 端口"
         SSL_CONF="
-    listen 443 ssl default_server;
+    listen 443 ssl${NGINX_LISTEN_SUFFIX};
     listen [::]:443 ssl;
     ssl_certificate     $SSL_CERT;
     ssl_certificate_key $SSL_KEY;
@@ -223,7 +231,7 @@ generate_nginx_config() {
     fi
 
     NGINX_CONF="server {
-    listen 80 default_server;
+    listen 80${NGINX_LISTEN_SUFFIX};
     listen [::]:80;${SSL_CONF}
     server_name $SERVER_IP $SITE_DOMAIN localhost 127.0.0.1 _;
 
@@ -273,8 +281,9 @@ $ADMIN_ACCESS_RULES
     error_log /www/wwwlogs/${PROJECT_NAME}_error.log;
 }"
 
-    NGINX_VHOST_CONF="/www/server/panel/vhost/nginx/${PROJECT_NAME}.conf"
-    
+    NGINX_VHOST_CONF="${NGINX_VHOST_DIR}/${PROJECT_NAME}.conf"
+    mkdir -p "$NGINX_VHOST_DIR"
+
     if [ -f "$NGINX_VHOST_CONF" ]; then
         log_info "备份原有配置: ${NGINX_VHOST_CONF}.bak"
         cp "$NGINX_VHOST_CONF" "${NGINX_VHOST_CONF}.bak"
