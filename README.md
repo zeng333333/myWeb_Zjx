@@ -197,6 +197,27 @@ chmod +x 启动服务.command
 
 ### Linux 生产环境（宝塔面板）
 
+#### 连接服务器（阿里云 Workbench CLI）
+
+阿里云 ECS 可通过 Workbench CLI 免公网 IP 登录，本机已安装 `/usr/local/bin/workbench`：
+
+```bash
+# 交互式登录（等价于 ssh root@<IP>）
+workbench connect -i i-wz90edkrcaxl5ld0lg8n -r cn-shenzhen
+
+# 非交互执行单条命令（适合脚本化运维）
+workbench exec -i i-wz90edkrcaxl5ld0lg8n -r cn-shenzhen -c "systemctl status hub --no-pager"
+
+# 上传 / 下载文件（迁移数据时用）
+workbench upload   -i i-wz90edkrcaxl5ld0lg8n -r cn-shenzhen --local ./file --remote /www/wwwroot/zjx/
+workbench download -i i-wz90edkrcaxl5ld0lg8n -r cn-shenzhen --remote /www/wwwroot/zjx/hub/db.sqlite3 --local ./db.sqlite3
+```
+
+> 每次 `exec` 都是独立 shell，`cd` / `export` 不保留，需要用 `&&` 串联。
+> 腾讯云等其它厂商的机器仍用普通 `ssh root@<IP>`。
+
+#### 部署
+
 ```bash
 cd /www/wwwroot
 git clone https://github.com/cn33331/myWeb_Zjx.git zjx

@@ -25,15 +25,25 @@ log_error() {
 
 detect_python() {
     log_info "检测 Python 环境..."
-    if command -v python3 &> /dev/null; then
-        PYTHON_BIN="python3"
-    elif command -v python &> /dev/null; then
-        PYTHON_BIN="python"
-    else
-        log_error "未找到 Python，请先安装 Python 3.x"
-        exit 1
+    # Django 4.2 要求 Python >= 3.8，优先选用新版本解释器
+    PYTHON_BIN=""
+    for candidate in python3.12 python3.11 python3.10 python3.9; do
+        if command -v "$candidate" &> /dev/null; then
+            PYTHON_BIN="$candidate"
+            break
+        fi
+    done
+    if [ -z "$PYTHON_BIN" ]; then
+        if command -v python3 &> /dev/null; then
+            PYTHON_BIN="python3"
+        elif command -v python &> /dev/null; then
+            PYTHON_BIN="python"
+        else
+            log_error "未找到 Python，请先安装 Python 3.9 及以上版本"
+            exit 1
+        fi
     fi
-    log_info "使用 Python: $($PYTHON_BIN --version)"
+    log_info "使用 Python: $($PYTHON_BIN --version)（$PYTHON_BIN）"
 }
 
 check_env() {
