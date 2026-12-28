@@ -330,40 +330,99 @@ tail -50 /www/wwwroot/zjx/hub/logs/checkin.log   # 业务日志（小程序联�
 
 微信小程序要求 `request` 域名必须为 HTTPS（TLS 1.2+、443 端口、不能带端口号），因此生产环境必须配置证书。
 
-**① 上传证书到服务器**
+证书统一用 **acme.sh + Let's Encrypt** 自动签发与续期，不再依赖云厂商的免费 DV 证书（90 天到期、需手动重签）。
 
-从腾讯云 / 阿里云 SSL 控制台下载 **Nginx 格式**证书包，用宝塔「文件」上传到 `/www/server/panel/vhost/cert/`，然后执行：
+**① 放行 443 端口**
+
+云厂商控制台 → 安全组 → 入方向规则添加 `443/TCP`。仅开服务器本地防火墙不够，安全组不放行时外部依然无法连接。
+
+同时确认域名已解析到本机：`dig +short www.example.com` 必须返回服务器公网 IP，否则 ACME 验证必然失败。
+
+**② 安装 acme.sh**
 
 ```bash
-mkdir -p /www/server/panel/vhost/cert/hub
-cd /www/server/panel/vhost/cert/hub
+# 官方脚本走 raw.githubusercontent.com，国内机器常被拦截，改用 git clone
+git clone --depth 1 https://github.com/acmesh-official/acme.sh.git /tmp/acme_src \
+  || git clone --depth 1 https://gitee.com/neilpang/acme.sh.git /tmp/acme_src
 
-# 解压证书包（文件名以实际下载的域名为准）
-unzip -o /www/server/panel/vhost/cert/<域名>_nginx.zip
-
-# 改名为 Nginx 约定名称
-mv <域名>_nginx/<域名>_bundle.crt fullchain.pem
-mv <域名>_nginx/<域名>.key     privkey.pem
-
-chmod 755 /www/server/panel/vhost/cert/hub
-chmod 644 fullchain.pem
-chmod 600 privkey.pem
-
-rm -rf <域名>_nginx
+cd /tmp/acme_src && ./acme.sh --install --nocron
+/root/.acme.sh/acme.sh --version
 ```
 
-证书包内文件对应关系：
+> 加 `--nocron` 是有意为之：续期任务统一写到 `/etc/cron.d/`，避免与宝塔面板管理的 root crontab 互相覆盖。
 
-| 包内文件 | 目标文件名 | 说明 |
-| --- | --- | --- |
-| `<域名>_bundle.crt` | `fullchain.pem` | 服务器证书 + 中间证书（完整链，**必须用这个**） |
-| `<域名>.key` | `privkey.pem` | 私钥，权限 600 |
-| `<域名>_bundle.pem` | 不需要 | 与 `.crt` 内容相同 |
-| `<域名>.csr` | 不需要 | 证书签名请求，仅申请时使用 |
+**③ 准备 ACME 验证目录**
 
+`HTTP-01` 验证需要网站根目录下能访问到 `/.well-known/acme-challenge/` 下的临时文件：
+
+```bash
+mkdir -p /www/wwwroot/acme-webroot/.well-known/acme-challenge
+chmod -R 755 /www/wwwroot/acme-webroot
+```
+
+对应 Nginx 片段已内置在 `deploy_bt.sh` 生成配置的模板中，**不要删除**：
+
+```nginx
+location ^~ /.well-known/acme-challenge/ {
+    default_type text/plain;
+    root /www/wwwroot/acme-webroot;
+}
+```
+
+自检（期望输出 200）：
+
+```bash
+echo ok > /www/wwwroot/acme-webroot/.well-known/acme-challenge/probe
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/.well-known/acme-challenge/probe
+rm -f /www/wwwroot/acme-webroot/.well-known/acme-challenge/probe
+```
+
+**④ 签发并部署证书**
+
+`-d` 可重复，第一个为主域名；显式指定 `--server letsencrypt` 是为了绕开 acme.sh 默认 CA（ZeroSSL）强制要求注册邮箱：
+
+```bash
+/root/.acme.sh/acme.sh --issue \
+  -d www.example.com -d example.com \
+  --webroot /www/wwwroot/acme-webroot \
+  --server letsencrypt \
+  --keylength 2048
+```
+
+签发成功后 `/root/.acme.sh/<域名>/` 下会生成 `fullchain.cer`、`<域名>.key`。随后把证书安装到项目约定的 `CERT_DIR`，换证后自动 reload Nginx：
+
+```bash
+/root/.acme.sh/acme.sh --install-cert -d www.example.com \
+  --key-file       /www/server/panel/vhost/cert/hub/privkey.pem \
+  --fullchain-file /www/server/panel/vhost/cert/hub/fullchain.pem \
+  --reloadcmd      "nginx -t && nginx -s reload"
+
+chmod 644 /www/server/panel/vhost/cert/hub/fullchain.pem
+chmod 600 /www/server/panel/vhost/cert/hub/privkey.pem
+```
+
+> `--install-cert` 会把这组路径记录进 `/root/.acme.sh/<域名>/<域名>.conf`，以后每次续期都自动写回同一位置，无需重复指定。
+>
 > **证书文件严禁提交到 git**，私钥一旦入库即视为泄露。它们以未跟踪文件形式存在于服务器，`update.sh` 的 `git reset --hard` 不会删除。
 
-**② 重建 Nginx 配置**
+**⑤ 配置自动续期**
+
+```bash
+cat > /etc/cron.d/acme-renew <<'EOF'
+SHELL=/bin/bash
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+17 3 * * * root /root/.acme.sh/acme.sh --cron --home /root/.acme.sh > /dev/null 2>&1
+EOF
+chmod 644 /etc/cron.d/acme-renew
+```
+
+验证续期任务可正常执行（未被续期时输出 `Skipping`，属正常）：
+
+```bash
+/root/.acme.sh/acme.sh --cron 2>&1 | tail -5
+```
+
+**⑥ 重建 Nginx 配置并验证**
 
 ```bash
 cd /www/wwwroot/zjx
@@ -384,16 +443,16 @@ cd /www/wwwroot/zjx
 请输入允许访问 Admin 的 IP 地址: <你的公网IP>
 ```
 
-**③ 放行 443 端口**
-
-云厂商控制台 → 安全组 → 入方向规则添加 `443/TCP`。仅开服务器本地防火墙不够，安全组不放行时外部依然无法连接。
-
-**④ 验证**
+验证：
 
 ```bash
-# 确认实际下发的证书正确
+# 证书主体与有效期
 echo | openssl s_client -connect www.example.com:443 -servername www.example.com 2>/dev/null \
-  | openssl x509 -noout -subject -dates
+  | openssl x509 -noout -subject -issuer -dates
+
+# 证书链完整性：每个 depth 都应出现 verify return:1，且无 verify error
+echo | openssl s_client -connect www.example.com:443 -servername www.example.com 2>&1 \
+  | grep -E 'depth=|verify'
 
 # 页面可访问
 curl -I https://www.example.com/
@@ -402,11 +461,7 @@ curl -I https://www.example.com/
 curl -I https://www.example.com/api/checkin/sync/pull/
 ```
 
-**⑤ 证书续期**
-
-免费 DV 证书有效期通常为 **90 天**，云厂商不自动续签。到期前重新申请、覆盖 `fullchain.pem` / `privkey.pem`，再执行一次 `./deploy_bt.sh --nginx-only` 即可。
-
-> 也可改用 `acme.sh` 自动续签（自带 cron，换证后自动 reload Nginx），避免手动维护。
+> 微信小程序生产环境会校验**完整证书链**，只部署站点证书（缺中间 CA）会导致小程序请求失败而开发者工具正常。acme.sh 生成的 `fullchain.cer` 已含中间证书，`--fullchain-file` 参数保证写到位；用上面第二条命令确认 `depth` 至少到 1。
 
 ## 关键配置
 

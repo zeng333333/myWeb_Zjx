@@ -238,6 +238,12 @@ generate_nginx_config() {
     charset utf-8;
     client_max_body_size 500M;
 
+    # ACME HTTP-01 验证路径（acme.sh 续期用，勿删）
+    location ^~ /.well-known/acme-challenge/ {
+        default_type text/plain;
+        root /www/wwwroot/acme-webroot;
+    }
+
     location /static/ {
         root $PROJECT_DIR;
         expires 30d;
